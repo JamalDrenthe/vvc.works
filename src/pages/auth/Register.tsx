@@ -96,11 +96,31 @@ export default function RegisterPage() {
     e.preventDefault()
     setIsLoading(true)
     try {
-      const data = Object.fromEntries(new FormData(e.currentTarget))
+      const formData = Object.fromEntries(new FormData(e.currentTarget))
       if (config.useMock) {
         await wait(600)
+      } else if (config.apiBaseUrl) {
+        await api.post("/auth/register", { route, ...formData }, { skipAuth: true })
       } else {
-        await api.post("/auth/register", { route, ...data }, { skipAuth: true })
+        const [{ collection, doc, setDoc, serverTimestamp }, { getFirebaseFirestore }] =
+          await Promise.all([
+            import("firebase/firestore"),
+            import("@/lib/firebase.client"),
+          ])
+        const db = await getFirebaseFirestore()
+        const regRef = doc(collection(db, "registrations"))
+        const sanitized: Record<string, string> = {}
+        for (const [key, value] of Object.entries(formData)) {
+          if (typeof value === "string") {
+            sanitized[key] = value.trim()
+          }
+        }
+        await setDoc(regRef, {
+          route,
+          ...sanitized,
+          status: "nieuw",
+          createdAt: serverTimestamp(),
+        })
       }
       toast.success(
         route === "talent" ? "Aanmelding verzonden" : "Offerte aangevraagd",

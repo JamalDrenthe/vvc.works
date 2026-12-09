@@ -9,15 +9,16 @@ import type { Company } from "@/types"
  */
 export const companiesApi = {
   async list(): Promise<Company[]> {
-    if (config.useMock) {
+    if (config.useMock || !config.apiBaseUrl) {
       await wait(150)
       return mockCompanies
     }
-    return api.get<Company[]>("/companies")
+    const rows = await api.get<Company[]>("/companies")
+    return Array.isArray(rows) ? rows : mockCompanies
   },
 
   async getById(id: number): Promise<Company | null> {
-    if (config.useMock) {
+    if (config.useMock || !config.apiBaseUrl) {
       await wait(100)
       return mockCompanies.find((c) => c.id === id) ?? null
     }
