@@ -22,7 +22,7 @@ service cloud.firestore {
     function isAssignedPartner(data) {
       return signedIn() && (
         (data.partnerId != null && data.partnerId == request.auth.uid) ||
-        (verifiedEmail() && data.partnerEmail != null && data.partnerEmail == request.auth.token.email) ||
+        (request.auth.token.email != null && data.partnerEmail != null && data.partnerEmail == request.auth.token.email) ||
         (data.partnerCode != null && request.auth.token.get('partnerCode', '') != '' && data.partnerCode == request.auth.token.partnerCode)
       );
     }
@@ -46,6 +46,17 @@ service cloud.firestore {
       );
 
       allow delete: if isAdmin();
+    }
+
+    // Aanmeldingen via /register (Talent & Bedrijven offerte-aanvragen)
+    match /registrations/{regId} {
+      allow create: if request.resource.data.keys().hasAll(['route', 'email', 'telefoon'])
+                    && request.resource.data.keys().size() <= 25
+                    && request.resource.data.route in ['talent', 'partner']
+                    && request.resource.data.email is string && request.resource.data.email.size() <= 254
+                    && request.resource.data.telefoon is string && request.resource.data.telefoon.size() <= 40
+                    && (!('status' in request.resource.data) || request.resource.data.status == 'nieuw');
+      allow read, update, delete: if isAdmin();
     }
 
     // Partners: Strikte isolatie per partner UID + bescherming van geprivilegieerde velden
@@ -79,6 +90,23 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'isAdmin'])
       );
       allow delete: if isAdmin();
+
+      // Persoonlijke dashboard-subcollectie (stats & partner_session) strikt per eigen UID
+      match /dashboard/{docId} {
+        allow read, write: if isAdmin() || (signedIn() && request.auth.uid == userId);
+      }
+    }
+
+    // Club live executie feed: lezen & begrensd posten voor ingelogde leden, moderatie admin-only
+    match /activity_feed/{eventId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+                    && request.resource.data.keys().hasAll(['name', 'action', 'value', 'time'])
+                    && request.resource.data.keys().size() <= 10
+                    && request.resource.data.name is string && request.resource.data.name.size() <= 120
+                    && request.resource.data.action is string && request.resource.data.action.size() <= 300
+                    && request.resource.data.value is string && request.resource.data.value.size() <= 60;
+      allow update, delete: if isAdmin();
     }
 
     // Default: alle overige documenten strikt admin-only
